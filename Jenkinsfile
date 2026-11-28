@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -122,9 +121,12 @@ pipeline {
                     echo.
                     echo [1/4] Menentukan periode invoice...
 
-                    for /f "tokens=2 delims=/ " %%a in ("%DATE%") do set "MONTH=%%a"
-                    for /f "tokens=4 delims=/ " %%a in ("%DATE%") do set "YEAR=%%a"
-                    set "PERIOD=!YEAR!-!MONTH!"
+                    for /f %%a in ('powershell -NoProfile -Command "Get-Date -Format yyyy-MM"') do set "PERIOD=%%a"
+
+                    if not defined PERIOD (
+                        echo ERROR: Gagal menentukan periode invoice.
+                        exit /b 1
+                    )
 
                     echo Periode: !PERIOD!
 
@@ -150,13 +152,18 @@ pipeline {
                     echo Health check berhasil.
 
                     echo.
-                    echo [3/4] Mengirim request generate invoice...
+                    echo [3/4] Mengambil kondisi awal worker...
 
-                    docker compose logs worker > worker_before.log 2>&1
-                    findstr /i /c:"GenerateMonthlyInvoicesJob finished" worker_before.log > worker_before_matches.log
+                    docker logs kosanhub-worker-1 > worker_before.log 2>&1
+                    if errorlevel 1 (
+                        echo ERROR: Tidak dapat mengambil log worker.
+                        exit /b 1
+                    )
 
-                    set "BEFORE_COUNT=0"
-                    for /f "tokens=2 delims=:" %%C in ('find /c /v "" worker_before_matches.log') do set /a BEFORE_COUNT=%%C
+                    findstr /c:"GenerateMonthlyInvoicesJob" worker_before.log | findstr /c:"RUNNING" > worker_before_running.log
+                    findstr /c:"GenerateMonthlyInvoicesJob" worker_before.log | findstr /c:"DONE" > worker_before_done.log
+
+                    echo Mengirim request generate invoice...
 
                     curl.exe -sS -o invoice_response.json -w "%%{http_code}" -X POST -H "Accept: application/json" -H "Content-Type: application/json" -d "{\"period\":\"!PERIOD!\"}" http://localhost:8000/api/invoices/generate-monthly > invoice_status.txt
 
@@ -174,35 +181,44 @@ pipeline {
                         exit /b 1
                     )
 
+                    echo Request generate invoice berhasil dimasukkan ke queue.
+
                     echo.
                     echo [4/4] Menunggu worker memproses job...
 
                     set "ATTEMPTS=0"
 
                     :wait_worker
-                    docker compose logs worker > worker_after.log 2>&1
-                    findstr /i /c:"GenerateMonthlyInvoicesJob finished" worker_after.log > worker_after_matches.log
+                    docker logs kosanhub-worker-1 > worker_after.log 2>&1
 
-                    set "AFTER_COUNT=0"
-                    for /f "tokens=2 delims=:" %%C in ('find /c /v "" worker_after_matches.log') do set /a AFTER_COUNT=%%C
+                    findstr /c:"GenerateMonthlyInvoicesJob" worker_after.log | findstr /c:"RUNNING" > worker_after_running.log
+                    findstr /c:"GenerateMonthlyInvoicesJob" worker_after.log | findstr /c:"DONE" > worker_after_done.log
 
-                    if !AFTER_COUNT! GTR !BEFORE_COUNT! goto worker_success
+                    fc /b worker_before_running.log worker_after_running.log >nul
+                    if not errorlevel 1 goto worker_retry
 
+                    fc /b worker_before_done.log worker_after_done.log >nul
+                    if not errorlevel 1 goto worker_retry
+
+                    goto worker_success
+
+                    :worker_retry
                     set /a ATTEMPTS+=1
 
                     if !ATTEMPTS! GEQ 12 goto worker_failed
 
-                    echo Worker belum menyelesaikan job. Percobaan !ATTEMPTS!/12...
+                    echo Menunggu worker... Percobaan !ATTEMPTS!/12
                     timeout /t 5 /nobreak >nul
                     goto wait_worker
 
                     :worker_success
                     echo.
-                    echo SUCCESS: Worker berhasil memproses job invoice.
-                    echo Log sebelum request: !BEFORE_COUNT!
-                    echo Log setelah request: !AFTER_COUNT!
+                    echo SUCCESS: Worker berhasil menjalankan dan menyelesaikan job invoice.
+                    echo.
+                    echo Log worker:
+                    type worker_after.log
 
-                    del health_response.json health_status.txt invoice_response.json invoice_status.txt worker_before.log worker_before_matches.log worker_after.log worker_after_matches.log 2>nul
+                    del health_response.json health_status.txt invoice_response.json invoice_status.txt worker_before.log worker_before_running.log worker_before_done.log worker_after.log worker_after_running.log worker_after_done.log 2>nul
 
                     exit /b 0
 
@@ -210,7 +226,7 @@ pipeline {
                     echo.
                     echo ERROR: Worker tidak terdeteksi menyelesaikan job dalam 60 detik.
                     echo Periksa log worker dengan perintah:
-                    echo docker compose logs --tail=100 worker
+                    echo docker logs --tail=100 kosanhub-worker-1
 
                     exit /b 1
                 '''
