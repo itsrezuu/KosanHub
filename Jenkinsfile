@@ -19,7 +19,11 @@ pipeline {
 
         stage('Test') {
             steps {
-                bat 'docker build --target test -t kosanhub-test:%BUILD_NUMBER% .'
+                bat '''
+                    @echo off
+                    docker build --target test -t kosanhub-test:%BUILD_NUMBER% .
+                    if errorlevel 1 exit /b 1
+                '''
             }
         }
 
@@ -37,6 +41,7 @@ pipeline {
                         docker build --target production ^
                           -t %DOCKERHUB_USER%/kosanhub:%BUILD_NUMBER% ^
                           -t %DOCKERHUB_USER%/kosanhub:latest .
+                        if errorlevel 1 exit /b 1
                     '''
                 }
             }
@@ -51,29 +56,12 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
-                    powershell '''
-                        $username = $env:DOCKERHUB_USER.Trim()
-                        $token = $env:DOCKERHUB_TOKEN.Trim()
-
-                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($token)
-                        $sha = [System.Security.Cryptography.SHA256]::Create()
-                        $hash = [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-", "")
-                        Write-Host "Fingerprint token Jenkins: $hash"
-
-                        Write-Host "Username Jenkins: $username"
-                        Write-Host "Token tersedia: $(-not [string]::IsNullOrWhiteSpace($token))"
-                        Write-Host "Panjang token Jenkins: $($token.Length)"
-
-                        $token | docker login --username $username --password-stdin
-
-                        if ($LASTEXITCODE -ne 0) {
-                            throw "Docker Hub login gagal."
-                        }
-
-                        Write-Host "Login Docker Hub berhasil."
-                    '''
-
                     bat '''
+                        @echo off
+
+                        powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$env:DOCKERHUB_TOKEN | docker login --username $env:DOCKERHUB_USER --password-stdin; exit $LASTEXITCODE"
+                        if errorlevel 1 exit /b 1
+
                         docker push %DOCKERHUB_USER%/kosanhub:%BUILD_NUMBER%
                         if errorlevel 1 exit /b 1
 
@@ -122,37 +110,25 @@ pipeline {
 
         stage('Smoke Test') {
             steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'kosanhub-dockerhub-credentials',
-                        usernameVariable: 'DOCKERHUB_USER',
-                        passwordVariable: 'DOCKERHUB_TOKEN'
-                    )
-                ]) {
-                    withEnv([
-                        "DOCKERHUB_USERNAME=${env.DOCKERHUB_USER}",
-                        "IMAGE_TAG=${env.BUILD_NUMBER}"
-                    ]) {
-                        bat '''
-                            @echo off
+                bat '''
+                    @echo off
 
-                            powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-                              "$ErrorActionPreference = 'Stop'; ^
-                              $healthOk = $false; ^
-                              for ($i = 0; $i -lt 30; $i++) { try { $h = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8000/health' -TimeoutSec 5; if ($h.StatusCode -eq 200) { $healthOk = $true; break } } catch {}; Start-Sleep -Seconds 2 }; ^
-                              if (-not $healthOk) { throw 'Smoke Test gagal: /health tidak mengembalikan HTTP 200.' }; ^
-                              $startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); ^
-                              $period = Get-Date -Format 'yyyy-MM'; ^
-                              $payload = @{ period = $period } | ConvertTo-Json -Compress; ^
-                              $response = Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://localhost:8000/api/invoices/generate-monthly' -ContentType 'application/json' -Body $payload -TimeoutSec 15; ^
-                              if ($response.StatusCode -ne 202) { throw 'Smoke Test gagal: job invoice tidak masuk antrean.' }; ^
-                              $processed = $false; ^
-                              for ($i = 0; $i -lt 30; $i++) { $logs = (& docker compose logs --since=$startedAt worker 2>&1 | Out-String); if ($logs -match 'GenerateMonthlyInvoicesJob finished') { $processed = $true; break }; Start-Sleep -Seconds 2 }; ^
-                              if (-not $processed) { docker compose logs --tail=100 worker; throw 'Smoke Test gagal: worker belum memproses job invoice.' }; ^
-                              Write-Host 'Smoke Test berhasil: /health 200 dan worker memproses job invoice.'"
-                        '''
-                    }
-                }
+                    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
+                      "$ErrorActionPreference = 'Stop'; ^
+                      $healthOk = $false; ^
+                      for ($i = 0; $i -lt 30; $i++) { try { $h = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8000/health' -TimeoutSec 5; if ($h.StatusCode -eq 200) { $healthOk = $true; break } } catch {}; Start-Sleep -Seconds 2 }; ^
+                      if (-not $healthOk) { throw 'Smoke Test gagal: /health tidak mengembalikan HTTP 200.' }; ^
+                      $startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); ^
+                      $period = Get-Date -Format 'yyyy-MM'; ^
+                      $payload = @{ period = $period } | ConvertTo-Json -Compress; ^
+                      $response = Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://localhost:8000/api/invoices/generate-monthly' -ContentType 'application/json' -Body $payload -TimeoutSec 15; ^
+                      if ($response.StatusCode -ne 202) { throw 'Smoke Test gagal: job invoice tidak masuk antrean.' }; ^
+                      $processed = $false; ^
+                      for ($i = 0; $i -lt 30; $i++) { $logs = (& docker compose logs --since=$startedAt worker 2>&1 | Out-String); if ($logs -match 'GenerateMonthlyInvoicesJob finished') { $processed = $true; break }; Start-Sleep -Seconds 2 }; ^
+                      if (-not $processed) { docker compose logs --tail=100 worker; throw 'Smoke Test gagal: worker belum memproses job invoice.' }; ^
+                      Write-Host 'Smoke Test berhasil: /health 200 dan worker memproses job invoice.'"
+                    if errorlevel 1 exit /b 1
+                '''
             }
         }
     }
