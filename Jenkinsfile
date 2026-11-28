@@ -55,6 +55,11 @@ pipeline {
                         $username = $env:DOCKERHUB_USER.Trim()
                         $token = $env:DOCKERHUB_TOKEN.Trim()
 
+                        $bytes = [System.Text.Encoding]::UTF8.GetBytes($token)
+                        $sha = [System.Security.Cryptography.SHA256]::Create()
+                        $hash = [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-", "")
+                        Write-Host "Fingerprint token Jenkins: $hash"
+
                         Write-Host "Username Jenkins: $username"
                         Write-Host "Token tersedia: $(-not [string]::IsNullOrWhiteSpace($token))"
                         Write-Host "Panjang token Jenkins: $($token.Length)"
