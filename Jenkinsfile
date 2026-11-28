@@ -52,21 +52,23 @@ pipeline {
                     )
                 ]) {
                     powershell '''
-                        $ErrorActionPreference = "Stop"
+                        $username = $env:DOCKERHUB_USER.Trim()
+                        $token = $env:DOCKERHUB_TOKEN.Trim()
 
-                        $env:DOCKERHUB_TOKEN |
-                            docker login --username $env:DOCKERHUB_USER --password-stdin
+                        Write-Host "Username Jenkins: $username"
+                        Write-Host "Token tersedia: $(-not [string]::IsNullOrWhiteSpace($token))"
+                        Write-Host "Panjang token Jenkins: $($token.Length)"
+
+                        $token | docker login --username $username --password-stdin
 
                         if ($LASTEXITCODE -ne 0) {
                             throw "Docker Hub login gagal."
                         }
 
-                        Write-Host "Docker Hub login berhasil."
+                        Write-Host "Login Docker Hub berhasil."
                     '''
 
                     bat '''
-                        @echo off
-
                         docker push %DOCKERHUB_USER%/kosanhub:%BUILD_NUMBER%
                         if errorlevel 1 exit /b 1
 
