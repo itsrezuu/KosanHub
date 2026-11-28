@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -112,21 +113,39 @@ pipeline {
             steps {
                 bat '''
                     @echo off
+                    echo ========================================
+                    echo       KOSANHUB SMOKE TEST
+                    echo ========================================
 
-                    powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-                      "$ErrorActionPreference = 'Stop'; ^
-                      $healthOk = $false; ^
-                      for ($i = 0; $i -lt 30; $i++) { try { $h = Invoke-WebRequest -UseBasicParsing -Uri 'http://localhost:8000/health' -TimeoutSec 5; if ($h.StatusCode -eq 200) { $healthOk = $true; break } } catch {}; Start-Sleep -Seconds 2 }; ^
-                      if (-not $healthOk) { throw 'Smoke Test gagal: /health tidak mengembalikan HTTP 200.' }; ^
-                      $startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); ^
-                      $period = Get-Date -Format 'yyyy-MM'; ^
-                      $payload = @{ period = $period } | ConvertTo-Json -Compress; ^
-                      $response = Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://localhost:8000/api/invoices/generate-monthly' -ContentType 'application/json' -Body $payload -TimeoutSec 15; ^
-                      if ($response.StatusCode -ne 202) { throw 'Smoke Test gagal: job invoice tidak masuk antrean.' }; ^
-                      $processed = $false; ^
-                      for ($i = 0; $i -lt 30; $i++) { $logs = (& docker compose logs --since=$startedAt worker 2>&1 | Out-String); if ($logs -match 'GenerateMonthlyInvoicesJob finished') { $processed = $true; break }; Start-Sleep -Seconds 2 }; ^
-                      if (-not $processed) { docker compose logs --tail=100 worker; throw 'Smoke Test gagal: worker belum memproses job invoice.' }; ^
-                      Write-Host 'Smoke Test berhasil: /health 200 dan worker memproses job invoice.'"
+                    powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ^
+                    "$ErrorActionPreference = 'Stop'; ^
+                    $healthOk = $false; ^
+                    for ($i = 0; $i -lt 30; $i++) { ^
+                        try { ^
+                            $h = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8000/health' -TimeoutSec 5; ^
+                            if ($h.StatusCode -eq 200) { $healthOk = $true; break } ^
+                        } catch {}; ^
+                        Start-Sleep -Seconds 2 ^
+                    }; ^
+                    if (-not $healthOk) { throw 'Smoke Test gagal: /health tidak mengembalikan HTTP 200.' }; ^
+                    Write-Host '[1/3] Health check berhasil.'; ^
+                    $startedAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'); ^
+                    $period = Get-Date -Format 'yyyy-MM'; ^
+                    $payload = @{ period = $period } | ConvertTo-Json -Compress; ^
+                    $response = Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:8000/api/invoices/generate-monthly' -ContentType 'application/json' -Body $payload -TimeoutSec 15; ^
+                    if ($response.StatusCode -ne 202) { throw 'Smoke Test gagal: job tidak diterima.' }; ^
+                    Write-Host '[2/3] Job invoice berhasil diterima.'; ^
+                    $processed = $false; ^
+                    for ($i = 0; $i -lt 30; $i++) { ^
+                        $logs = (& docker compose logs --since=$startedAt worker 2>&1 | Out-String); ^
+                        $finishedLine = $logs -split '\r?\n' | Where-Object { $_ -match 'GenerateMonthlyInvoicesJob finished' -and $_ -match [regex]::Escape($period) }; ^
+                        if ($finishedLine) { $processed = $true; break }; ^
+                        if ($logs -match 'GenerateMonthlyInvoicesJob failed') { throw 'Smoke Test gagal: worker melaporkan job gagal.' }; ^
+                        Start-Sleep -Seconds 2 ^
+                    }; ^
+                    if (-not $processed) { docker compose logs --tail=100 worker; throw 'Smoke Test gagal: worker belum menyelesaikan job dalam 60 detik.' }; ^
+                    Write-Host '[3/3] Worker berhasil menyelesaikan job invoice.'; ^
+                    Write-Host 'KOSANHUB SMOKE TEST PASSED.'"
                     if errorlevel 1 exit /b 1
                 '''
             }
