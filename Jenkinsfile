@@ -51,15 +51,27 @@ pipeline {
                         passwordVariable: 'DOCKERHUB_TOKEN'
                     )
                 ]) {
+                    powershell '''
+                        $ErrorActionPreference = "Stop"
+
+                        $env:DOCKERHUB_TOKEN |
+                            docker login --username $env:DOCKERHUB_USER --password-stdin
+
+                        if ($LASTEXITCODE -ne 0) {
+                            throw "Docker Hub login gagal."
+                        }
+
+                        Write-Host "Docker Hub login berhasil."
+                    '''
+
                     bat '''
                         @echo off
-                        echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin
-                        if errorlevel 1 exit /b 1
 
                         docker push %DOCKERHUB_USER%/kosanhub:%BUILD_NUMBER%
                         if errorlevel 1 exit /b 1
 
                         docker push %DOCKERHUB_USER%/kosanhub:latest
+                        if errorlevel 1 exit /b 1
                     '''
                 }
             }
@@ -84,7 +96,9 @@ pipeline {
                     ]) {
                         bat '''
                             @echo off
+
                             if exist .env del /f /q .env
+
                             copy /Y "%ENV_FILE%" .env
                             if errorlevel 1 exit /b 1
 
@@ -92,6 +106,7 @@ pipeline {
                             if errorlevel 1 exit /b 1
 
                             docker compose up -d --remove-orphans
+                            if errorlevel 1 exit /b 1
                         '''
                     }
                 }
@@ -113,6 +128,7 @@ pipeline {
                     ]) {
                         bat '''
                             @echo off
+
                             powershell -NoProfile -ExecutionPolicy Bypass -Command ^
                               "$ErrorActionPreference = 'Stop'; ^
                               $healthOk = $false; ^
@@ -138,9 +154,11 @@ pipeline {
         success {
             echo 'Pipeline sukses: image telah di-push dan KosanHub berhasil di-deploy.'
         }
+
         failure {
             echo 'Pipeline gagal: periksa stage yang merah dan console log.'
         }
+
         always {
             bat '''
                 @echo off
