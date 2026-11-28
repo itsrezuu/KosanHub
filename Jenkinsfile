@@ -175,6 +175,7 @@ pipeline {
                     set /p INVOICE_CODE=<invoice_status.txt
                     echo HTTP Status: !INVOICE_CODE!
                     type invoice_response.json
+                    echo.
 
                     if not "!INVOICE_CODE!"=="202" (
                         echo ERROR: API tidak mengembalikan HTTP 202.
@@ -190,6 +191,8 @@ pipeline {
 
                     :wait_worker
                     docker logs kosanhub-worker-1 > worker_after.log 2>&1
+
+                    if errorlevel 1 goto worker_retry
 
                     findstr /c:"GenerateMonthlyInvoicesJob" worker_after.log | findstr /c:"RUNNING" > worker_after_running.log
                     findstr /c:"GenerateMonthlyInvoicesJob" worker_after.log | findstr /c:"DONE" > worker_after_done.log
@@ -208,7 +211,7 @@ pipeline {
                     if !ATTEMPTS! GEQ 12 goto worker_failed
 
                     echo Menunggu worker... Percobaan !ATTEMPTS!/12
-                    timeout /t 5 /nobreak >nul
+                    ping -n 6 127.0.0.1 >nul
                     goto wait_worker
 
                     :worker_success
