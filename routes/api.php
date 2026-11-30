@@ -30,6 +30,7 @@ Route::apiResource('tenants', TenantController::class);
 Route::get('contracts', [ContractController::class, 'index']);
 Route::post('contracts', [ContractController::class, 'store']);
 Route::get('contracts/{contract}', [ContractController::class, 'show']);
+Route::put('contracts/{contract}', [ContractController::class, 'update']);
 Route::post('contracts/{contract}/end', [ContractController::class, 'end']); // checkout
 Route::delete('contracts/{contract}', [ContractController::class, 'destroy']);
 
