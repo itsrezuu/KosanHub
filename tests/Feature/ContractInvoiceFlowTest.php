@@ -205,6 +205,27 @@ class ContractInvoiceFlowTest extends TestCase
         $this->assertDatabaseMissing('rooms', ['id' => $room['id']]);
     }
 
+    public function test_a_property_cannot_have_duplicate_room_numbers(): void
+    {
+        $property = Property::create([
+            'name' => 'Unique Room Property',
+            'address' => '3 Test Street',
+        ]);
+        Room::create([
+            'property_id' => $property->id,
+            'room_number' => 'C-1',
+            'monthly_rent' => 1000000,
+        ]);
+
+        $this->postJson('/api/rooms', [
+            'property_id' => $property->id,
+            'room_number' => 'C-1',
+            'monthly_rent' => 1100000,
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseCount('rooms', 1);
+    }
+
     public function test_tenant_crud_endpoints_work(): void
     {
         $tenant = $this->postJson('/api/tenants', [
@@ -296,6 +317,143 @@ class ContractInvoiceFlowTest extends TestCase
             'tenant_id' => $newTenant->id,
             'start_date' => '2026-12-01',
         ])->assertCreated();
+    }
+
+    public function test_active_contract_can_be_moved_to_an_available_room(): void
+    {
+        ['room' => $room, 'tenant' => $tenant] = $this->createContractFixture();
+        $property = $room->property;
+        $newRoom = Room::create([
+            'property_id' => $property->id,
+            'room_number' => 'A-2',
+            'monthly_rent' => 1300000,
+        ]);
+        $contract = $this->postJson('/api/contracts', [
+            'room_id' => $room->id,
+            'tenant_id' => $tenant->id,
+            'start_date' => '2026-11-15',
+        ])->assertCreated()->json();
+
+        $this->putJson("/api/contracts/{$contract['id']}", [
+            'room_id' => $newRoom->id,
+            'monthly_rent' => 1400000,
+        ])
+            ->assertOk()
+            ->assertJsonPath('room.id', $newRoom->id)
+            ->assertJsonPath('monthly_rent', '1400000.00');
+
+        $this->assertDatabaseHas('rooms', ['id' => $room->id, 'status' => 'available']);
+        $this->assertDatabaseHas('rooms', ['id' => $newRoom->id, 'status' => 'occupied']);
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract['id'],
+            'room_id' => $newRoom->id,
+            'monthly_rent' => 1400000,
+        ]);
+    }
+
+    public function test_active_contract_cannot_be_moved_to_an_occupied_room(): void
+    {
+        ['room' => $room, 'tenant' => $tenant] = $this->createContractFixture();
+        $newRoom = Room::create([
+            'property_id' => $room->property_id,
+            'room_number' => 'A-2',
+            'monthly_rent' => 1300000,
+        ]);
+        $otherTenant = Tenant::create(['name' => 'Other Tenant']);
+        $contract = $this->postJson('/api/contracts', [
+            'room_id' => $room->id,
+            'tenant_id' => $tenant->id,
+            'start_date' => '2026-11-15',
+        ])->assertCreated()->json();
+        $this->postJson('/api/contracts', [
+            'room_id' => $newRoom->id,
+            'tenant_id' => $otherTenant->id,
+            'start_date' => '2026-11-15',
+        ])->assertCreated();
+
+        $this->putJson("/api/contracts/{$contract['id']}", [
+            'room_id' => $newRoom->id,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kamar tujuan tidak tersedia untuk kontrak aktif.');
+
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract['id'],
+            'room_id' => $room->id,
+        ]);
+        $this->assertDatabaseHas('rooms', ['id' => $room->id, 'status' => 'occupied']);
+    }
+
+    public function test_contract_with_invoices_cannot_be_deleted(): void
+    {
+        ['room' => $room, 'tenant' => $tenant] = $this->createContractFixture();
+        $contract = $this->postJson('/api/contracts', [
+            'room_id' => $room->id,
+            'tenant_id' => $tenant->id,
+            'start_date' => '2026-11-01',
+        ])->assertCreated()->json();
+        $invoice = $this->postJson('/api/invoices/generate', [
+            'contract_id' => $contract['id'],
+            'period' => '2026-11',
+        ])->assertCreated()->json();
+        $otherTenant = Tenant::create(['name' => 'Replacement Tenant']);
+
+        $this->putJson("/api/contracts/{$contract['id']}", [
+            'tenant_id' => $otherTenant->id,
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kamar, penyewa, dan tanggal mulai tidak bisa diubah setelah tagihan dibuat.');
+
+        $this->deleteJson("/api/contracts/{$contract['id']}")
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Kontrak dengan riwayat tagihan tidak bisa dihapus.');
+
+        $this->assertDatabaseHas('contracts', ['id' => $contract['id']]);
+        $this->assertDatabaseHas('contracts', [
+            'id' => $contract['id'],
+            'tenant_id' => $tenant->id,
+        ]);
+        $this->assertDatabaseHas('invoices', ['id' => $invoice['id']]);
+    }
+
+    public function test_contract_without_invoices_can_be_deleted_and_releases_its_room(): void
+    {
+        ['room' => $room, 'tenant' => $tenant] = $this->createContractFixture();
+        $contract = $this->postJson('/api/contracts', [
+            'room_id' => $room->id,
+            'tenant_id' => $tenant->id,
+            'start_date' => '2026-11-15',
+        ])->assertCreated()->json();
+
+        $this->deleteJson("/api/contracts/{$contract['id']}")
+            ->assertOk()
+            ->assertJsonPath('message', 'Contract deleted');
+
+        $this->assertDatabaseMissing('contracts', ['id' => $contract['id']]);
+        $this->assertDatabaseHas('rooms', ['id' => $room->id, 'status' => 'available']);
+    }
+
+    public function test_records_with_contract_history_cannot_be_deleted(): void
+    {
+        ['room' => $room, 'tenant' => $tenant] = $this->createContractFixture();
+        $contract = $this->postJson('/api/contracts', [
+            'room_id' => $room->id,
+            'tenant_id' => $tenant->id,
+            'start_date' => '2026-11-15',
+        ])->assertCreated()->json();
+        $this->postJson("/api/contracts/{$contract['id']}/end")->assertOk();
+
+        $this->deleteJson("/api/properties/{$room->property_id}")
+            ->assertUnprocessable();
+        $this->deleteJson("/api/rooms/{$room->id}")
+            ->assertUnprocessable();
+        $this->deleteJson("/api/tenants/{$tenant->id}")
+            ->assertUnprocessable();
+
+        $this->assertDatabaseHas('contracts', ['id' => $contract['id']]);
+        $this->assertDatabaseHas('rooms', ['id' => $room->id]);
+        $this->assertDatabaseHas('tenants', ['id' => $tenant->id]);
+        $this->assertDatabaseHas('properties', ['id' => $room->property_id]);
     }
 
     public function test_first_month_invoice_is_prorated_from_the_contract_start_date(): void

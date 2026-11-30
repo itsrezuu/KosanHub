@@ -18,11 +18,11 @@ class TenantController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'name'              => 'required|string|max:255',
-            'phone'             => 'nullable|string|max:20',
-            'email'             => 'nullable|email|max:255',
-            'id_card_number'    => 'nullable|string|max:30',
-            'address'           => 'nullable|string',
+            'name' => 'required|string|max:255',
+            'phone' => 'nullable|string|max:20',
+            'email' => 'nullable|email|max:255',
+            'id_card_number' => 'nullable|string|max:30',
+            'address' => 'nullable|string',
             'emergency_contact' => 'nullable|string|max:20',
         ]);
 
@@ -41,11 +41,11 @@ class TenantController extends Controller
     public function update(Request $request, Tenant $tenant)
     {
         $data = $request->validate([
-            'name'              => 'sometimes|string|max:255',
-            'phone'             => 'nullable|string|max:20',
-            'email'             => 'nullable|email|max:255',
-            'id_card_number'    => 'nullable|string|max:30',
-            'address'           => 'nullable|string',
+            'name' => 'sometimes|string|max:255',
+            'phone' => 'nullable|string|max:20',
+            'email' => 'nullable|email|max:255',
+            'id_card_number' => 'nullable|string|max:30',
+            'address' => 'nullable|string',
             'emergency_contact' => 'nullable|string|max:20',
         ]);
 
@@ -56,9 +56,9 @@ class TenantController extends Controller
 
     public function destroy(Tenant $tenant)
     {
-        if ($tenant->activeContracts()->exists()) {
+        if ($tenant->contracts()->exists()) {
             return response()->json([
-                'message' => 'Tidak bisa hapus penyewa yang masih punya kontrak aktif.',
+                'message' => 'Tidak bisa hapus penyewa yang masih memiliki riwayat kontrak.',
             ], 422);
         }
 

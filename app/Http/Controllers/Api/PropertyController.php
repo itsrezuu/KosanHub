@@ -18,10 +18,10 @@ class PropertyController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate([
-            'name'        => 'required|string|max:255',
-            'address'     => 'required|string',
-            'city'        => 'nullable|string|max:100',
-            'owner_name'  => 'nullable|string|max:255',
+            'name' => 'required|string|max:255',
+            'address' => 'required|string|max:255',
+            'city' => 'sometimes|required|string|max:100',
+            'owner_name' => 'nullable|string|max:255',
             'owner_phone' => 'nullable|string|max:20',
         ]);
 
@@ -40,10 +40,10 @@ class PropertyController extends Controller
     public function update(Request $request, Property $property)
     {
         $data = $request->validate([
-            'name'        => 'sometimes|string|max:255',
-            'address'     => 'sometimes|string',
-            'city'        => 'nullable|string|max:100',
-            'owner_name'  => 'nullable|string|max:255',
+            'name' => 'sometimes|string|max:255',
+            'address' => 'sometimes|required|string|max:255',
+            'city' => 'sometimes|required|string|max:100',
+            'owner_name' => 'nullable|string|max:255',
             'owner_phone' => 'nullable|string|max:20',
         ]);
 
@@ -54,6 +54,12 @@ class PropertyController extends Controller
 
     public function destroy(Property $property)
     {
+        if ($property->rooms()->exists()) {
+            return response()->json([
+                'message' => 'Tidak bisa hapus properti yang masih memiliki kamar.',
+            ], 422);
+        }
+
         $property->delete();
 
         return response()->json(['message' => 'Property deleted']);

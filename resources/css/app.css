@@ -91,6 +91,16 @@ button {
     padding: 58px 0 34px;
 }
 
+.dashboard-hero {
+    padding: 38px 0 28px;
+}
+
+.dashboard-hero h2 {
+    margin-bottom: 10px;
+    font-size: 24px;
+    letter-spacing: -0.035em;
+}
+
 .eyebrow {
     margin: 0 0 12px;
     color: #16834a;
@@ -106,6 +116,34 @@ h1 {
     margin-bottom: 12px;
     font-size: clamp(30px, 4vw, 42px);
     letter-spacing: -0.045em;
+}
+
+.resource-nav {
+    display: flex;
+    gap: 7px;
+    overflow-x: auto;
+    margin-bottom: 25px;
+    padding: 7px;
+    border: 1px solid #e8eee8;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.nav-button {
+    flex: 0 0 auto;
+    padding: 9px 13px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #647168;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.nav-button:hover,
+.nav-button.active {
+    background: #eaf7ed;
+    color: #176339;
 }
 
 .hero-copy,
@@ -163,6 +201,74 @@ h1 {
 .generate-controls button:disabled {
     cursor: wait;
     opacity: 0.65;
+}
+
+.primary-button,
+.action-button {
+    padding: 8px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: #16834a;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.primary-button:hover,
+.action-button:hover {
+    background: #106b3b;
+}
+
+.action-button.secondary {
+    border: 1px solid #dfe7df;
+    background: #fff;
+    color: #425047;
+}
+
+.action-button.secondary:hover {
+    background: #f5f8f5;
+}
+
+.action-button.danger {
+    background: #fff0ee;
+    color: #a63b30;
+}
+
+.action-button.danger:hover {
+    background: #ffe4e0;
+}
+
+.action-group {
+    display: flex;
+    gap: 6px;
+}
+
+.row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.status-pill.available {
+    background: #eaf7ed;
+    color: #187443;
+}
+
+.status-pill.occupied {
+    background: #fff5e4;
+    color: #9a6a13;
+}
+
+.status-pill.maintenance,
+.status-pill.ended,
+.status-pill.cancelled {
+    background: #f0f2f0;
+    color: #657168;
+}
+
+.resource-page {
+    min-height: 340px;
 }
 
 .notice {
@@ -310,6 +416,121 @@ footer {
     text-align: center;
 }
 
+.editor-dialog {
+    width: min(520px, calc(100% - 28px));
+    max-height: min(85vh, 760px);
+    padding: 0;
+    overflow: auto;
+    border: 1px solid #e3ebe3;
+    border-radius: 16px;
+    background: #fff;
+    color: #17231c;
+    box-shadow: 0 24px 80px rgb(22 57 34 / 20%);
+}
+
+.editor-dialog::backdrop {
+    background: rgb(16 31 21 / 48%);
+}
+
+.editor-form {
+    display: grid;
+    gap: 18px;
+    padding: 23px;
+}
+
+.dialog-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.dialog-heading .eyebrow {
+    margin-bottom: 7px;
+}
+
+.dialog-heading h2 {
+    margin-bottom: 0;
+    font-size: 21px;
+}
+
+.icon-button {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border: 1px solid #e3ebe3;
+    border-radius: 8px;
+    background: #fff;
+    color: #68756c;
+    font-size: 22px;
+}
+
+.form-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.form-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+}
+
+.form-field.full-width {
+    grid-column: 1 / -1;
+}
+
+.form-field label {
+    color: #526057;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+    width: 100%;
+    min-width: 0;
+    padding: 10px 11px;
+    border: 1px solid #dfe7df;
+    border-radius: 8px;
+    background: #fff;
+    color: #344139;
+    font: inherit;
+    font-size: 13px;
+}
+
+.form-field textarea {
+    min-height: 84px;
+    resize: vertical;
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+    border-color: #16834a;
+    outline: 3px solid rgb(22 131 74 / 12%);
+}
+
+.form-error {
+    padding: 10px 12px;
+    border: 1px solid #f0c6c1;
+    border-radius: 8px;
+    background: #fff5f3;
+    color: #9c392c;
+    font-size: 12px;
+}
+
+.dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 15px;
+    border-top: 1px solid #edf1ed;
+}
+
 @media (max-width: 760px) {
     .hero {
         align-items: stretch;
@@ -360,5 +581,21 @@ footer {
     .section-heading {
         align-items: flex-start;
         gap: 10px;
+    }
+
+    .section-heading {
+        flex-direction: column;
+    }
+
+    .form-fields {
+        grid-template-columns: 1fr;
+    }
+
+    .form-field.full-width {
+        grid-column: auto;
+    }
+
+    .editor-form {
+        padding: 18px;
     }
 }
