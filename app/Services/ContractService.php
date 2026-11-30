@@ -43,7 +43,7 @@ class ContractService
         }
 
         $weeksLate = max(0, (int) floor($due->diffInWeeks(now())));
-        $penaltyRate = min($weeksLate * 0.02, 0.12);
+        $penaltyRate = min($weeksLate * 0.02, 0.10);
 
         return round((float) $amount * $penaltyRate, 2);
     }
